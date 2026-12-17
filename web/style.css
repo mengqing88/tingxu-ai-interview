@@ -58,3 +58,9 @@ button,input,textarea{font:inherit;color:inherit}button{background:white;cursor:
 .questions{width:min(580px,94vw);max-height:90dvh;border:0;border-radius:18px;padding:26px;color:inherit;box-shadow:0 22px 72px #16243e30;overflow-wrap:anywhere}
 .questions::backdrop{background:#101d3e66}.questions textarea{min-height:94px}.questions .actions{margin-top:12px}.questions .box p{color:#263b60}
 .questions ol{padding-left:26px}.questions li{padding:9px 0;border-bottom:1px solid #e9edf5}.questions li::marker{color:#355cf4;font-weight:bold}.questions li button{flex-shrink:0}.questions li span{white-space:pre-wrap}.questions .none{list-style:none;color:#687791;border:0}
+.scoreEdit .line input{font-weight:600;min-width:0;max-width:72%}
+.scoreEdit .line button{flex-shrink:0}
+.scoreEdit .dim{margin:8px 0}
+.scoreEdit output{min-width:28px;text-align:right}
+#weightMsg{background:#f1f5ff;color:#3652a3;padding:12px;border-radius:9px}
+.entry div:last-child button+button{margin-top:5px}

@@ -20,6 +20,7 @@
 | 安排一场正式演示 | 发出邀请 → 选择面试方式 → 生成专属面试链接 | 创建独立记录，等待面试者绑定 |
 | 找回尚未领取的链接 | 面试列表 → 复制邀请链接 | 可再次发送同一条链接 |
 | 加问一个问题 | 面试列表 → 面试中 → 实时加题 | 当前题提交后优先发出 |
+| 调整正在进行的面试 | 面试列表 → 面试中 → 调整评分 | 下轮开始按新维度评分，报告保留变更记录 |
 | 查看结果 | 面试列表 → 已提交 → 查看报告 | 查看证据、评分、用量并导出 |
 
 ### 2. 准备材料与评分规则
@@ -35,9 +36,13 @@
 | 快速面试 | 3 道主问题，前两题各最多追问一次 | 体验基本流程、短时面试 |
 | 自适应面试 | 声明核实、证据追问、场景变化、故障处理、现场学习与迁移 | 深入核实软件开发经历、双模型复评 |
 
-### 3. 实时查看进度与加题
+### 3. 实时查看进度、调分与加题
 
 面试列表约每 3 秒更新一次。未领取时显示「待领取」，绑定后显示「待开始」，开始作答后显示「面试中」。模型处理期间可能暂时显示「处理中」。
+
+点击本场「调整评分」，增删维度或拖动权重后保存。第 1 轮期间保存的设置从第 2 轮开始生效，即使下一题是面试官加题。若当前题就是最后一题，这次修改不会生效。轮次或设置已被其他窗口更新时，重新读取后再编辑。
+
+报告保留各轮当时的设置和评分，按最后生效的权重汇总。新增维度仅统计生效后有证据的轮次，移除维度的历史证据仍可查看。维度按名称匹配，改名会按新名称统计。详见[验收记录](ACCEPTANCE.md)。
 
 点击「实时加题」，可查看当前题和待提问队列。每次输入一个问题，最多 500 字，点击「加入队列」。队列约每 2 秒刷新。尚未发出的题可以撤回，已经显示给面试者的题无法撤回。
 
@@ -237,6 +242,14 @@ web/detect.js 在浏览器 Worker 中用 MediaPipe Tasks Vision 同时加载人�
 - 视觉依赖为 @mediapipe/tasks-vision 0.10.22-rc.20250304，模型来自 Google MediaPipe 官方模型库。参考 https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker/web_js 和 https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js 。
 
 ## 可选 Qwen-Omni 双向语音
+
+普通录音使用后端 Vosk 转写，无需百炼密钥。要启用双向语音，请先在[阿里云百炼创建 API Key](https://help.aliyun.com/zh/model-studio/get-api-key)，核对[业务空间与 WebSocket 地址](https://help.aliyun.com/zh/model-studio/omni-realtime-websocket-access)。使用 systemd 部署时，把以下变量写入后端服务的 EnvironmentFile，待没有正在处理的回答时重启服务。不要把凭据填进面试要求或浏览器脚本。
+
+```dotenv
+OMNI_WORKSPACE_ID=
+OMNI_API_KEY=
+OMNI_MODEL=qwen3.5-omni-flash-realtime
+```
 
 项目根目录 .env 已预留 OMNI_API_KEY 和 OMNI_WORKSPACE_ID，均为空时保持离线。模板为 .env.example。后续有授权时填写北京地域百炼业务空间 ID 和对应密钥。不要将 .env 提交或复制进镜像。使用 Docker 时在项目目录运行 docker compose -p tingxu-local -f compose.local.yaml up -d --build 重建。使用 start.cmd 时重启进程。默认模型 qwen3.5-omni-flash-realtime，可由 OMNI_MODEL 覆盖。这里的语音配置与文本模型 CHAT_KEY 相互独立。
 

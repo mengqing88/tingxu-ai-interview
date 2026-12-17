@@ -163,6 +163,10 @@ function timeline(){
 }
 function reviewUI(){
  if(!s.page)return optionsPanel()
+ if(s.page===2&&s.rubricHistory?.length){
+ const summary=dims=>dims.map(([name,w])=>esc(name)+' '+w).join(' · ')
+ $('right').insertAdjacentHTML('afterbegin','<section class="box" id="rubricHistory"><b>评分参数调整记录</b><p>初始 · '+summary(s.rubricHistory[0].before)+'</p>'+s.rubricHistory.map(e=>'<p>第 '+e.round+' 轮起 · '+summary(e.after)+'</p>').join('')+'<small>按最终权重汇总，历史轮次保留当时的证据和分数。</small></section>')
+ }
  if(s.page===2)$('right').insertAdjacentHTML('afterbegin','<p>主评 · '+esc(config.model)+'<br>复评 · '+esc(s.adaptive&&s.limits.dual?config.reviewModel:'未启用')+'</p>')
  if(!s.adaptive)return
  const l=s.limits

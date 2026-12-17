@@ -120,3 +120,25 @@ def test_automatic():
         p.wait_for_selector('#json',timeout=12000)
         assert pcm and p.evaluate("s.turns[0].a==='这是模拟回答' && duplex===null")
         b.close()
+
+def test_empty_audio_and_zero_duration():
+    with sync_playwright() as pl:
+        b,p=setup(pl)
+        def silence(ws):
+            ws.on_message(lambda data: ws.send('{"text":"","done":true,"end":true}') if not data else None)
+            ws.send('{"ready":true}')
+        p.route_web_socket('**/voice',silence)
+        p.click('#record')
+        p.wait_for_selector('#record.live')
+        p.click('#record')
+        p.get_by_text('录音为空',exact=False).wait_for()
+        assert p.input_value('#answer')=='' and p.is_enabled('#send')
+        p.fill('#answer','可以改为文字作答')
+        p.evaluate("""()=>{
+          s.seconds=0
+          s.turns=[{q:'测试',a:'回答示例',ok:true,rows:[{dim:'技术理解',quote:'回答示例',score:99,reason:'示例'}]}]
+          s.page=2;render()
+        }""")
+        assert '暂不评分' in p.inner_text('#intro')
+        assert '有效时长为零' in p.inner_text('#left')
+        b.close()

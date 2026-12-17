@@ -76,8 +76,9 @@ function dashboard(){
  $('rows').innerHTML=rows.map(r=>{
  const label=r.page===2?'已提交':r.processing?'处理中':r.page===1?'面试中':r.token?'待领取':'待开始'
  const action=staff?(r.page===2?'查看报告':r.token?'复制邀请链接':r.page===1?'实时加题':''):(r.page===2?'':r.page?'继续面试':'进入面试')
- return '<div class="entry"><div><b>'+esc(r.role)+'</b><p>#'+r.id+'　'+(staff?esc(r.candidate||'等待绑定')+' · ':'')+new Date(r.updated*1000).toLocaleString()+'</p></div><span class="badge state'+r.page+'">'+label+'</span><small>已答 '+r.count+' 轮</small><div>'+(action?'<button id="item'+r.id+'">'+action+'</button>':'')+'</div></div>'
+ return '<div class="entry"><div><b>'+esc(r.role)+'</b><p>#'+r.id+'　'+(staff?esc(r.candidate||'等待绑定')+' · ':'')+new Date(r.updated*1000).toLocaleString()+'</p></div><span class="badge state'+r.page+'">'+label+'</span><small>已答 '+r.count+' 轮</small><div>'+(staff&&r.page===1?'<button class="text" id="weights'+r.id+'">调整评分</button>':'')+(action?'<button id="item'+r.id+'">'+action+'</button>':'')+'</div></div>'
  }).join('')||'<div class="empty">'+(staff?'还没有面试。点击「创建面试」准备第一份邀请。':'暂无面试，请打开面试官提供的专属链接。')+'</div>'
+ for(const r of rows)if($('weights'+r.id))on('weights'+r.id,()=>scoreEditor(r))
  for(const r of rows)if($('item'+r.id))on('item'+r.id,()=>staff&&r.page===1?questionQueue(r):r.token?copyLink(linkFor(r.token),$('item'+r.id)):location.assign('/?'+(staff?'report':'take')+'='+r.id))
  }catch(e){$('lastUpdate').textContent='连接中断，正在重试'}
  finally{loading=false}
@@ -271,4 +272,55 @@ function questionQueue(row){
  $('pending').onclick=e=>{if(e.target.dataset.id)change(e.target.dataset.id)}
  dialog.showModal()
  refresh()
+}
+
+async function scoreEditor(row){
+ const panel=document.createElement('dialog')
+ panel.className='questions scoreEdit'
+ panel.innerHTML=`<div class="line"><h2>调整评分</h2><button id="closeWeights">关闭</button></div>
+ <small>#${row.id} · ${esc(row.candidate)} · ${esc(row.role)}</small>
+ <p id="scoreRound">读取当前设置…</p><div id="criteria"></div>
+ <div class="line"><button id="moreDim" class="text" disabled>＋ 新增维度</button><b id="sumWeight"></b></div>
+ <p id="weightMsg" role="status"></p><div class="actions"><button id="refreshScore">重新读取</button>
+ <button id="saveScore" class="primary" disabled>保存调整</button></div>`
+ document.body.append(panel)
+ panel.onclose=()=>panel.remove()
+ on('closeWeights',()=>panel.close())
+ panel.showModal()
+ let dims=[],state
+ const path='/scoring/'+row.id
+ function summary(){
+ $('sumWeight').textContent='权重合计 '+dims.reduce((n,d)=>n+d[1],0)
+ $('moreDim').disabled=dims.length>=6
+ }
+ function draw(){
+ $('criteria').innerHTML=dims.map(([name,w],i)=>`<div class="dim">
+ <div class="line"><input aria-label="维度名称 ${i+1}" maxlength="24" value="${esc(name)}" placeholder="输入维度名称"><output>${w}</output><button class="text" ${dims.length===1?'disabled':''} aria-label="删除维度 ${i+1}">删除</button></div>
+ <input type="range" aria-label="权重 ${i+1}" min="1" max="100" value="${w}"></div>`).join('')
+ panel.querySelectorAll('.dim').forEach((el,i)=>{
+ const [name,slider]=el.querySelectorAll('input')
+ name.oninput=()=>dims[i][0]=name.value.trim()
+ slider.oninput=()=>{el.querySelector('output').value=dims[i][1]=+slider.value;summary()}
+ el.querySelector('button').onclick=()=>{dims.splice(i,1);draw()}
+ })
+ summary()
+ }
+ on('moreDim',()=>{dims.push(['',10]);draw();panel.querySelector('.dim:last-child input').focus()})
+ async function sync(update){
+ if(update&&(!dims.every(d=>d[0])||new Set(dims.map(d=>d[0])).size!==dims.length)){
+ $('weightMsg').textContent='请填写所有维度，名称不能重复。';return
+ }
+ panel.inert=true
+ try{
+ const data=await api(path,update?{version:state.version,revision:state.revision,dims}:undefined)
+ if(!panel.open)return
+ state=data;dims=data.pending||data.dims;draw()
+ $('scoreRound').textContent='当前第 '+data.round+' 轮。调整从下一轮开始，历史评分保留。'
+ $('weightMsg').textContent=data.pending?'已保存，等待第 '+(data.round+1)+' 轮生效。若本题后结束，仍采用原设置。':'权重按比例折算。新增维度不追溯，移除的维度保留原始证据。'
+ $('saveScore').disabled=false
+ }catch(e){if(panel.open)$('weightMsg').textContent=e.message}
+ finally{panel.inert=false}
+ }
+ on('refreshScore',()=>sync(false));on('saveScore',()=>sync(true))
+ await sync(false)
 }

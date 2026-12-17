@@ -110,6 +110,13 @@ def test_two_browsers(monkeypatch):
         guest.wait_for_timeout(1100)
         guest.fill('#answer','保留草稿')
         entry=host.locator('.entry').filter(has_text=cred['name'])
+        entry.get_by_text('调整评分').click()
+        host.locator('#criteria input[type=range]').first.press('End')
+        host.click('#moreDim')
+        host.locator('#criteria input[maxlength]').last.fill('故障恢复')
+        host.click('#saveScore')
+        host.get_by_text('已保存，等待第',exact=False).wait_for()
+        host.click('#closeWeights')
         entry.get_by_text('实时加题').click()
         for q in ('请补充缓存方案','请补充验证方式'):
             host.fill('#extra',q)
@@ -133,6 +140,8 @@ def test_two_browsers(monkeypatch):
         host.locator('.entry').filter(has_text=cred['name']).get_by_text('查看报告').click()
         host.wait_for_selector('#json')
         assert '面试官加题' in host.inner_text('#left')
+        assert '第 2 轮起' in host.inner_text('#rubricHistory')
+        assert '故障恢复' in host.inner_text('#rubricHistory')
         assert '91.0' in host.inner_text('#intro') and '内部建议' in host.inner_text('#left')
         b.close()
 
@@ -163,6 +172,18 @@ def test_queue_during_inference(monkeypatch):
         future=pool.submit(answer,1)
         assert started.wait(10)
         try:
+            scoring=f'/scoring/{iid}'
+            assert guest.get(scoring).status_code==403
+            wrong=test_support.staff_client()
+            assert wrong.post('/auth',json=dict(account(),role='interviewer',mode='register')).is_success
+            assert wrong.get(scoring).status_code==404
+            update=dict(version=1,revision=0,dims=[['新增',50]])
+            assert guest.post(scoring,json=update).status_code==403
+            assert wrong.post(scoring,json=update).status_code==404
+            assert staff.post(scoring,json=dict(update,dims=[['新增',0]])).status_code==422
+            assert staff.post(scoring,json=dict(update,dims=[['新增',10],['新增',20]])).status_code==422
+            assert staff.post(scoring,json=update).status_code==200
+            assert staff.post(scoring,json=update).status_code==409
             for q in ['问题甲','撤回这道题','问题乙']:
                 data=staff.post(queue,json=dict(question=q)).json()
             a,b,_=data['items']
@@ -172,11 +193,17 @@ def test_queue_during_inference(monkeypatch):
         assert future.result()['question']=='问题甲'
     assert staff.post(queue+'/withdraw/'+str(a['id'])).status_code==409
     assert '问题乙' not in guest.get(path).text
+    assert '新增' not in guest.get(path).text
+    assert staff.get(scoring).json()['dims']==update['dims']
     assert answer(2)['question']=='问题乙'
     assert answer(3)['question']!='问题乙'
     assert not staff.get(queue).json()['items']
     guest.post(path,json=dict(action='finish',version=4))
     report=staff.get('/reports/'+str(iid)).json()
+    assert report['turns'][0]['settings']==[['技术理解',100]]
+    assert report['turns'][1]['settings']==update['dims']
+    assert report['rubricHistory'][0]['round']==2
+    assert staff.post(scoring,json=update).status_code==409
     assert [t['q'] for t in report['turns'][1:]]==['问题甲','问题乙']
     assert all(t['label']=='面试官加题' and t['rows'] for t in report['turns'][1:])
     assert staff.post(queue,json=dict(question='已结束')).status_code==409

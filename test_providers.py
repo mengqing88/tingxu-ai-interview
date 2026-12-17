@@ -15,6 +15,15 @@ def test_protocol(protocol,path,auth,data):
     assert provider.parse(data)==("{}",[10,2])
     assert provider.model_copy(update={"url":provider.endpoint()}).endpoint()==provider.endpoint()
 
+def test_bounded_scoring():
+    for host,model in [('token.sensenova.cn','sensenova-6.8-flash'),('www.codex789.com','deepseek-v4.1-flash-1214')]:
+        p=Provider(protocol='openai',url='https://'+host+'/v1',model=model)
+        assert p.payload('','',{})[1]['thinking']=={'type':'disabled'}
+        other=p.model_copy(update={'url':'https://example.org/v1'})
+        assert 'thinking' not in other.payload('','',{})[1]
+        assert p.parse(dict(choices=[dict(message=dict(reasoning='x'),finish_reason='length')],
+                            usage=dict(prompt_tokens=10,completion_tokens=850)))==('',[10,850])
+
 def test_local_and_compatibility():
     p=Provider(protocol="openai",url="http://127.0.0.1:9000/v1/",model="custom",json_mode=False)
     assert p.endpoint()=="http://127.0.0.1:9000/v1/chat/completions"

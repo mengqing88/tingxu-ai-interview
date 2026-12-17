@@ -64,8 +64,12 @@ class Provider(BaseModel):
             if self.key: headers["Authorization"]="Bearer "+self.key
             if self.protocol=="openai":
                 body=dict(model=self.model,messages=[dict(role="system",content=prompt),*messages],stream=False,max_tokens=850)
-                if self.model=="sensenova-6.8-flash" and urlsplit(self.url).hostname=="token.sensenova.cn":
-                    body["reasoning_effort"]="minimal"
+                # Keep the bounded JSON output budget available for evidence.
+                if (urlsplit(self.url).hostname,self.model) in {
+                    ("token.sensenova.cn","sensenova-6.8-flash"),
+                    ("www.codex789.com","deepseek-v4.1-flash-1214"),
+                }:
+                    body["thinking"]={"type":"disabled"}
                 if self.json_mode: body["response_format"]={"type":"json_object"}
             else:
                 opts=dict(temperature=0.1,num_ctx=8192,num_predict=1200)
@@ -92,7 +96,9 @@ class Provider(BaseModel):
             text=data["response"]
             counts=[data.get("prompt_eval_count"),data.get("eval_count")]
         else:
-            text=data["choices"][0]["message"]["content"]
+            # On length termination the message may only contain reasoning.
+            # Retain metering and let JSON validation reject the missing answer.
+            text=data["choices"][0]["message"].get("content") or ""
             counts=[usage.get("prompt_tokens"),usage.get("completion_tokens")]
         return re.sub(r"^```(?:json)?\s*|\s*```$","",text.strip(),flags=re.I),counts
 

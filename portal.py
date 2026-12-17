@@ -93,11 +93,19 @@ class Brief(BaseModel):
     name: str = Field(max_length=100)
 
 
-class Invite(BaseModel):
+class Rubric(BaseModel):
+    dims: list[tuple[Annotated[str, StringConstraints(strip_whitespace=True,min_length=1,max_length=24)],
+                     Annotated[int, Field(strict=True,ge=1,le=100)]]] = Field(min_length=1,max_length=6)
+
+
+class ScoringUpdate(Rubric):
+    version: int
+    revision: int
+
+
+class Invite(Rubric):
     role: str = Field(min_length=1, max_length=150)
     material: str = Field(min_length=1, max_length=6000)
-    dims: list[tuple[Annotated[str, StringConstraints(min_length=1,max_length=24)],
-                     Annotated[int, Field(ge=1,le=100)]]] = Field(min_length=1,max_length=6)
     mainSlot: str
     reviewSlot: str = 'review'
     adaptive: bool = False
@@ -281,6 +289,35 @@ def dispatch(c,iid,state):
         c.execute('DELETE FROM question_queue WHERE interview=?',(iid,))
 
 
+def scoring(c,iid,owner,change=None):
+    row=c.execute('SELECT state,version FROM interviews WHERE id=? AND owner=?',(iid,owner)).fetchone()
+    require(row,404,'找不到本场面试')
+    state=json.loads(row['state'])
+    require(state['page']==1,409,'仅可调整进行中的面试')
+    rev=state.get('rubricRevision',0)
+    if change:
+        require(change.version==row['version'] and change.revision==rev,409,'轮次或设置已变化，请重新读取后再调整。')
+        require(len(dict(change.dims))==len(change.dims),422,'维度名称不能重复')
+        dims=change.model_dump(mode='json')['dims']
+        rev+=1
+        state.update(rubricRevision=rev,pendingDims=dims if dims!=state['dims'] else None)
+        c.execute('UPDATE interviews SET state=? WHERE id=?',(json.dumps(state,ensure_ascii=False),iid))
+    return dict(version=row['version'],revision=rev,round=len(state['turns'])+1,
+                dims=state['dims'],pending=state.get('pendingDims'))
+
+
+def apply_scoring(c,iid,state):
+    # Re-read under the answer transaction so a concurrent edit during inference survives.
+    latest=json.loads(c.execute('SELECT state FROM interviews WHERE id=?',(iid,)).fetchone()[0])
+    state.pop('pendingDims',None)
+    state['rubricRevision']=latest.get('rubricRevision',0)
+    pending=latest.get('pendingDims')
+    if pending and state['page']==1:
+        state.setdefault('rubricHistory',[]).append(dict(round=len(state['turns'])+1,
+            before=state['dims'],after=pending,at=int(time.time())))
+        state['dims']=pending
+
+
 def register(app, configuration, evaluate):
     @app.middleware('http')
     async def gate(req:Request, call_next):
@@ -360,6 +397,19 @@ def register(app, configuration, evaluate):
                         item['token']=row['token']
                 records.append(item)
         return records
+
+    @app.get('/scoring/{iid}')
+    def read_scoring(request:Request,iid:int):
+        owner=user(request,'interviewer')['id']
+        with db() as c:
+            return scoring(c,iid,owner)
+
+    @app.post('/scoring/{iid}')
+    def edit_scoring(request:Request,iid:int,data:ScoringUpdate):
+        owner=user(request,'interviewer')['id']
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            return scoring(c,iid,owner,data)
 
     @app.get('/queue/{iid}')
     def queue(request:Request,iid:int):
@@ -465,6 +515,7 @@ def register(app, configuration, evaluate):
                 c.execute('BEGIN IMMEDIATE')
                 if data.action!='start':
                     dispatch(c,iid,state)
+                    apply_scoring(c,iid,state)
                 changed=c.execute("""UPDATE interviews SET state=?,version=version+1,updated=?,lease=0
                                   WHERE id=? AND version=? AND lease=?""",
                                   (json.dumps(state,ensure_ascii=False),int(time.time()),iid,data.version,lease))
