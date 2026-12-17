@@ -35,7 +35,9 @@ function mediaPanel(){
  s.params??={...Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v[2]])),multi:true}
  box.innerHTML=`<div class="line"><h2>摄像头观察</h2><button id="cam">开启摄像头</button></div>
  <p>可选 · 仅在本机分析，不上传或保存画面，不参与能力评分。切换到后台自动关闭。</p>
- <div id="camGrid"><div class="preview"><video id="video" autoplay muted playsinline hidden></video><span id="camState">摄像头已关闭</span></div>
+ <details id="camHelp"><summary>Windows 摄像头打不开？试用 Edge 兼容模式</summary>
+ <p>保持本地服务运行，双击项目根目录的 <code>camera-edge.cmd</code>。在新窗口开始面试，点击「开启摄像头」并允许访问。兼容窗口使用独立的浏览器配置，当前面试草稿不会自动带过去。</p></details>
+ <div id="camGrid"><div class="preview"><video id="video" autoplay muted playsinline hidden></video><span id="camState" role="status">摄像头已关闭</span></div>
  <div>${Object.entries(controls).map(([k,[name,unit,,min,max]])=>`<label>${name}<input id="${k}" type="range" min="${min}" max="${max}" value="${s.params[k]}"><output>${s.params[k]}${unit}</output></label>`).join('')}
  <label><input type="checkbox" id="multi" ${s.params.multi?'checked':''}> 多人出现提醒</label></div></div><p id="event" role="status"></p>`
  for(const k of Object.keys(controls))$(k).oninput=e=>{
@@ -63,6 +65,19 @@ function observe(v,f,dt,state,params){
  if(Number.isFinite(f.motion)){v.wrist+=dt;if(f.motion>.5)v.moved+=dt}
  return alerts
 }
+const cameraErrors={
+ NotAllowedError:'摄像头授权未通过。请在浏览器网站权限和系统隐私设置中允许摄像头，再重试。',
+ NotFoundError:'未找到摄像头。请连接或启用摄像头后重试。',
+ NotReadableError:'无法读取摄像头。请关闭占用摄像头的应用，检查镜头开关后重试。',
+ NotSupportedError:'当前浏览器不支持摄像头采集。请用独立的 Edge 或 Chrome 打开本页。',
+ OverconstrainedError:'摄像头不支持所请求的画面参数，请更换设备后重试。',
+ AbortError:'摄像头启动被中断，请重新连接设备后重试。',
+ SecurityError:'当前浏览器已禁用摄像头，请检查安全设置。',
+ runtime:'视觉运行库加载失败，请检查本地 vision 资源并刷新。',
+ face:'人脸模型初始化失败，请检查 face_landmarker.task、WASM 文件及浏览器图形支持。',
+ pose:'姿态模型初始化失败，请检查 pose_landmarker_lite.task、WASM 文件及浏览器图形支持。',
+ inference:'画面分析失败，请重新开启摄像头或更换浏览器。'
+}
 async function startCamera(){
  let worker,stream,timer,watch,last=0,state={},active=true
  const video=$('video'),status=$('camState')
@@ -74,31 +89,52 @@ async function startCamera(){
  }
  camera={stop,reset(){state={};last=0}}
  $('cam').textContent='关闭摄像头';status.textContent='等待摄像头授权…'
- const fail=()=>stop('检测未启动，请检查权限、浏览器和模型文件。可继续答题。')
+ const fail=message=>{
+ if(!active)return
+ if([cameraErrors.NotReadableError,cameraErrors.NotSupportedError].includes(message))$('camHelp').open=true
+ stop(message+' 可继续答题。')
+ }
+ if(!window.isSecureContext)return fail('请使用 HTTPS 或本机 127.0.0.1 地址访问。')
+ if(!navigator.mediaDevices?.getUserMedia)return fail(cameraErrors.NotSupportedError)
+ let phase='capture'
+ try{
+ watch=setTimeout(()=>fail('等待摄像头超时，请检查授权弹窗及设备连接。'),45000)
  try{
  stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:640},height:{ideal:480},facingMode:'user'},audio:false})
+ }catch(e){
+ if(!active||!['NotReadableError','OverconstrainedError','AbortError'].includes(e.name))throw e
+ status.textContent='正在用设备默认参数重试…'
+ await new Promise(resolve=>setTimeout(resolve,500))
+ if(!active)return
+ stream=await navigator.mediaDevices.getUserMedia({video:true,audio:false})
+ }
  if(!active)return stream.getTracks().forEach(t=>t.stop())
+ clearTimeout(watch)
+ phase='play'
  stream.getVideoTracks()[0].onended=()=>stop('摄像头连接中断')
  video.srcObject=stream;video.hidden=false;status.textContent='正在加载本地模型…'
- watch=setTimeout(fail,30000)
+ watch=setTimeout(()=>fail('摄像头没有返回画面，请检查设备。'),10000)
  await video.play()
  if(!active)return
+ clearTimeout(watch)
+ phase='worker'
+ watch=setTimeout(()=>fail('本地视觉模型加载超时，请刷新重试。'),30000)
  worker=new Worker('/detect.js')
- worker.onerror=fail
+ worker.onerror=()=>fail(cameraErrors.runtime)
  async function frame(){
  if(!active)return
  if(document.hidden)return stop()
  if(busy){state={};last=0;timer=setTimeout(frame,300);return}
  try{
- watch=setTimeout(fail,10000)
+ watch=setTimeout(()=>fail('画面分析超时，请重新开启摄像头。'),10000)
  const image=await createImageBitmap(video)
  if(active)worker.postMessage(image,[image]);else image.close()
- }catch{fail()}
+ }catch{fail('无法读取视频帧，请更换浏览器重试。')}
  }
  worker.onmessage=({data:f})=>{
  if(!active)return
  clearTimeout(watch)
- if(f.error)return fail()
+ if(f.error)return fail(cameraErrors[f.error]||cameraErrors.inference)
  if(f.ready)return frame()
  const now=performance.now()
  if(busy){last=0;state={};timer=setTimeout(frame,300);return}
@@ -114,7 +150,11 @@ async function startCamera(){
  }
  timer=setTimeout(frame,1000/s.params.fps)
  }
- }catch{fail()}
+ }catch(e){
+ if(phase==='play')return fail('视频预览启动失败，请检查浏览器播放权限。')
+ if(phase==='worker')return fail(cameraErrors.runtime)
+ fail(cameraErrors[e.name]||'摄像头启动失败（'+e.name+'），请重试。')
+ }
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden){camera?.stop();duplex?.stop()}})
 window.addEventListener('pagehide',()=>{camera?.stop();duplex?.stop()})

@@ -1,13 +1,15 @@
-let face,pose,previous
+let face,pose,previous,stage='runtime'
 async function init(){
  const {FilesetResolver,FaceLandmarker,PoseLandmarker}=await import('/vision/vision_bundle.mjs')
  const files=await FilesetResolver.forVisionTasks('/vision/wasm')
  const options=name=>({runningMode:'VIDEO',baseOptions:{modelAssetPath:'/vision/'+name+'.task'}})
+ stage='face'
  face=await FaceLandmarker.createFromOptions(files,{...options('face_landmarker'),numFaces:3,outputFacialTransformationMatrixes:true})
+ stage='pose'
  pose=await PoseLandmarker.createFromOptions(files,options('pose_landmarker_lite'))
  postMessage({ready:true})
 }
-init().catch(()=>postMessage({error:true}))
+init().catch(()=>postMessage({error:stage}))
 onmessage=({data:frame})=>{
  try{
  const now=performance.now(),f=face.detectForVideo(frame,now)
@@ -32,5 +34,5 @@ onmessage=({data:frame})=>{
  }else previous=null
  }else previous=null
  postMessage(result)
- }catch{postMessage({error:true})}finally{frame.close()}
+ }catch{postMessage({error:'inference'})}finally{frame.close()}
 }

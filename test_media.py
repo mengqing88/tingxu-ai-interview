@@ -64,6 +64,41 @@ def test_camera():
         assert '视频观察' in p.inner_text('#right') and p.evaluate('camera===null')
         b.close()
 
+def test_camera_errors_and_retry():
+    with sync_playwright() as pl:
+        b,p=setup(pl)
+        p.evaluate("""()=>{
+          const devices=navigator.mediaDevices, real=devices.getUserMedia.bind(devices)
+          devices.getUserMedia=async options=>{
+            window.calls++
+            if(window.failure && !(window.failure==='AbortError' && window.calls===2))
+              throw new DOMException('test',window.failure)
+            return real(options)
+          }
+        }""")
+        for error,count,text in [('NotAllowedError',1,'授权'),('NotFoundError',1,'未找到'),
+                                 ('NotReadableError',2,'无法读取'),('NotSupportedError',1,'不支持')]:
+            p.evaluate('e=>{window.failure=e;window.calls=0}',error)
+            p.click('#cam')
+            p.wait_for_function('!camera')
+            assert text in p.inner_text('#camState')
+            assert p.evaluate('window.calls')==count
+            if error=='NotReadableError':
+                assert p.is_visible('#camHelp code') and 'camera-edge.cmd' in p.inner_text('#camHelp')
+        p.evaluate("window.failure='AbortError';window.calls=0")
+        p.click('#cam')
+        p.wait_for_function('s.vision?.frames>=2')
+        assert p.evaluate('window.calls===2')
+        p.click('#cam')
+        assert p.evaluate("!camera && !document.querySelector('#video').srcObject")
+        p.evaluate('window.failure=null')
+        p.route('**/pose_landmarker_lite.task',lambda r:r.abort())
+        p.click('#cam')
+        p.wait_for_function('!camera')
+        assert '姿态模型' in p.inner_text('#camState')
+        assert p.evaluate("!document.querySelector('#video').srcObject")
+        b.close()
+
 def test_automatic():
     with sync_playwright() as pl:
         b,p=setup(pl)
