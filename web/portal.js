@@ -75,10 +75,10 @@ function dashboard(){
  previous=JSON.stringify(rows)
  $('rows').innerHTML=rows.map(r=>{
  const label=r.page===2?'已提交':r.processing?'处理中':r.page===1?'面试中':r.token?'待领取':'待开始'
- const action=staff?(r.page===2?'查看报告':r.token?'复制邀请链接':''):(r.page===2?'':r.page?'继续面试':'进入面试')
+ const action=staff?(r.page===2?'查看报告':r.token?'复制邀请链接':r.page===1?'实时加题':''):(r.page===2?'':r.page?'继续面试':'进入面试')
  return '<div class="entry"><div><b>'+esc(r.role)+'</b><p>#'+r.id+'　'+(staff?esc(r.candidate||'等待绑定')+' · ':'')+new Date(r.updated*1000).toLocaleString()+'</p></div><span class="badge state'+r.page+'">'+label+'</span><small>已答 '+r.count+' 轮</small><div>'+(action?'<button id="item'+r.id+'">'+action+'</button>':'')+'</div></div>'
  }).join('')||'<div class="empty">'+(staff?'还没有面试。点击「创建面试」准备第一份邀请。':'暂无面试，请打开面试官提供的专属链接。')+'</div>'
- for(const r of rows)if($('item'+r.id))on('item'+r.id,()=>r.token?copyLink(linkFor(r.token),$('item'+r.id)):location.assign('/?'+(staff?'report':'take')+'='+r.id))
+ for(const r of rows)if($('item'+r.id))on('item'+r.id,()=>staff&&r.page===1?questionQueue(r):r.token?copyLink(linkFor(r.token),$('item'+r.id)):location.assign('/?'+(staff?'report':'take')+'='+r.id))
  }catch(e){$('lastUpdate').textContent='连接中断，正在重试'}
  finally{loading=false}
  }
@@ -204,3 +204,71 @@ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 window.addEventListener('hashchange',()=>location.reload())
 boot().catch(e=>portalPage('<article class="ready"><h2>无法进入</h2><p>'+esc(e.message)+'</p><a href="/">返回首页</a></article>'))
 
+
+function questionQueue(row){
+ const dialog=document.createElement('dialog')
+ dialog.className='questions'
+ dialog.innerHTML=`<div class="line"><h2>实时加题</h2><button id="dismiss" aria-label="关闭">关闭</button></div>
+ <small>#${row.id}　${esc(row.candidate)} · ${esc(row.role)}</small>
+ <div class="box"><b id="nowLabel">正在获取当前问题…</b><p id="nowQuestion"></p></div>
+ <form id="addQuestion"><label for="extra">要补充的问题</label>
+ <textarea required id="extra" maxlength="500" placeholder="例如，你当时是怎么验证方案有效的？"></textarea>
+ <div class="actions"><small id="length">0 / 500</small><button class="primary" id="enqueue" disabled>＋ 加入队列</button></div></form>
+ <p id="feedback" role="status"></p><hr>
+ <div class="line"><h2 id="queued">待提问</h2><small id="queueStatus"></small></div>
+ <ol id="pending"></ol><p>当前题提交后按顺序提问，问完继续原流程。已发出的题无法撤回。提前结束或预算耗尽时不再发题。</p>`
+ document.body.append(dialog)
+ const path='/queue/'+row.id
+ let writing=false,reading=false,revision=0,active=false,previous=''
+ function controls(){
+ $('enqueue').disabled=writing||!active||!$('extra').value.trim()
+ $('extra').readOnly=writing||!active
+ $('pending').inert=writing
+ }
+ function paint(data){
+ active=data.page===1
+ $('queueStatus').textContent=active?'自动更新 · 每 2 秒':'面试已结束'
+ $('nowLabel').textContent=!active?'面试已结束':(data.processing?'正在分析回答':'当前问题')+(data.extra?' · 面试官加题':'')
+ $('nowQuestion').textContent=active?data.current:'可关闭此窗口，返回列表查看报告。'
+ $('queued').textContent='待提问 · '+data.items.length
+ const snapshot=JSON.stringify(data.items)
+ if(previous!==snapshot){
+ previous=snapshot
+ $('pending').innerHTML=data.items.map(item=>'<li><div class="line"><span>'+esc(item.question)+'</span><button class="text" data-id="'+item.id+'">撤回</button></div></li>').join('')||'<li class="none">暂无排队问题</li>'
+ }
+ controls()
+ if(!active)clearInterval(timer)
+ }
+ async function refresh(){
+ if(reading||writing)return
+ reading=true
+ const ticket=revision
+ try{
+ const data=await api(path)
+ if(dialog.open&&ticket===revision)paint(data)
+ }catch(e){if(dialog.open)$('queueStatus').textContent='更新失败，正在重试'}
+ finally{reading=false}
+ }
+ async function change(id){
+ if(writing||!active)return
+ const question=$('extra').value.trim()
+ if(!id&&!question)return
+ writing=true;revision++;controls()
+ try{
+ const data=await api(id?path+'/withdraw/'+id:path,id?{}:{question})
+ if(!dialog.open)return
+ if(!id){$('extra').value='';$('length').textContent='0 / 500'}
+ $('feedback').textContent=id?'已撤回问题':'已加入队列，排在第 '+data.items.length+' 位'
+ paint(data)
+ }catch(e){if(dialog.open)$('feedback').textContent=e.message}
+ finally{writing=false;if(dialog.open)controls()}
+ }
+ const timer=setInterval(refresh,2000)
+ dialog.onclose=()=>{clearInterval(timer);dialog.remove()}
+ on('dismiss',()=>dialog.close())
+ $('extra').oninput=()=>{$('length').textContent=$('extra').value.length+' / 500';controls()}
+ $('addQuestion').onsubmit=e=>{e.preventDefault();change()}
+ $('pending').onclick=e=>{if(e.target.dataset.id)change(e.target.dataset.id)}
+ dialog.showModal()
+ refresh()
+}

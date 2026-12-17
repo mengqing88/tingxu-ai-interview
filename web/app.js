@@ -166,7 +166,7 @@ function report(){
  }).join('')
  let score=weight&&s.seconds? (sum/weight).toFixed(1):'暂不评分'
  $('intro').innerHTML=`<small>${s.early?'提前结束':'面试完成'} · 回答证据加权分</small><h1 class="score">${score}${typeof score==='string'&&weight&&s.seconds?' / 100':''}</h1><p>${esc(s.role)} · 已答 ${s.turns.length} 次 · ${clock()}</p>`
- $('left').innerHTML='<h2>'+doc+'逐题证据与建议</h2>'+s.turns.map((t,i)=>`<div class="box"><b>${i+1}. ${esc(t.q)}</b><p>${esc(t.a)}</p>${t.rows.map(r=>`<blockquote><b>${esc(r.dim)} · ${r.score} 分</b><p>“${esc(r.quote)}”</p>${esc(r.reason)}</blockquote>`).join('')|| (t.ok?'回答过短或缺少有效引用，待复核':'模型异常，待人工复核')}<p>建议 · ${esc(t.tip||'请补充具体行动、理由及验证结果。')}</p></div>`).join('')+(!s.turns.length?'<p>尚无有效回答，请重新面试。</p>':'')
+ $('left').innerHTML='<h2>'+doc+'逐题证据与建议</h2>'+s.turns.map((t,i)=>`<div class="box"><b>${i+1}. ${t.kind==="manual"&&!s.adaptive?"【面试官加题】":""}${esc(t.q)}</b><p>${esc(t.a)}</p>${t.rows.map(r=>`<blockquote><b>${esc(r.dim)} · ${r.score} 分</b><p>“${esc(r.quote)}”</p>${esc(r.reason)}</blockquote>`).join('')|| (t.ok?'回答过短或缺少有效引用，待复核':'模型异常，待人工复核')}<p>建议 · ${esc(t.tip||'请补充具体行动、理由及验证结果。')}</p></div>`).join('')+(!s.turns.length?'<p>尚无有效回答，请重新面试。</p>':'')
  const covered=metrics.filter(m=>m.count).sort((a,b)=>b.mean-a.mean)
  const missing=metrics.filter(m=>!m.count).map(m=>m.dim)
  const coverage=Math.round(100*weight/s.dims.reduce((a,d)=>a+d[1],0))

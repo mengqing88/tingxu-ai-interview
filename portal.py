@@ -35,6 +35,9 @@ def db():
             id INTEGER PRIMARY KEY, owner INTEGER, token TEXT UNIQUE, candidate INTEGER,
             state TEXT, version INTEGER DEFAULT 0, updated INTEGER, lease INTEGER DEFAULT 0);
         CREATE TABLE IF NOT EXISTS failures(name TEXT, at INTEGER);
+        CREATE TABLE IF NOT EXISTS question_queue(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, interview INTEGER NOT NULL, question TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS queue_order ON question_queue(interview,id);
         """)
         with con:
             yield con
@@ -103,7 +106,7 @@ class Invite(BaseModel):
 
 class Event(BaseModel):
     at: str = Field(max_length=12)
-    round: int = Field(ge=1, le=30)
+    round: int = Field(ge=1)
     label: str = Field(max_length=80)
 
 
@@ -132,6 +135,10 @@ class Correction(BaseModel):
     quote: str = Field(min_length=4,max_length=3000)
     score: int = Field(ge=0,le=100)
     reason: str = Field(min_length=1,max_length=500)
+
+
+class ExtraQuestion(BaseModel):
+    question: Annotated[str, StringConstraints(strip_whitespace=True,min_length=1,max_length=500)]
 
 
 class Action(BaseModel):
@@ -227,13 +234,42 @@ async def advance(state, cfg, answer, evaluate):
         while ctx.execute_pending_job():
             pass
         if ctx.eval('finished'):
-            return json.loads(ctx.eval('JSON.stringify(s)'))
+            result=json.loads(ctx.eval('JSON.stringify(s)'))
+            if ctx.eval("!!(s.adaptive && s.page===2 && blocked())"):
+                result['queueBlocked']=True
+            return result
         payload=ctx.eval('pending')
         require(payload and not ctx.eval('failed'),503,'本轮处理失败，请重试')
         result=await evaluate(json.loads(payload))
         ctx.set('resultJSON',json.dumps(result,ensure_ascii=False))
         ctx.eval('pending=null;reply(resultJSON)')
 
+
+
+def queue_state(c,iid,owner,editing=False):
+    row=c.execute('SELECT state,lease FROM interviews WHERE id=? AND owner=?',(iid,owner)).fetchone()
+    require(row,404,'找不到本场面试')
+    state=json.loads(row['state'])
+    if editing:
+        require(state['page']==1,409,'仅可在面试进行中加题或撤回')
+    items=c.execute('SELECT id,question FROM question_queue WHERE interview=? ORDER BY id',(iid,))
+    return dict(page=state['page'],current=state['question'],extra='resume' in state,
+                processing=row['lease']>time.time(),items=[dict(x) for x in items])
+
+
+def dispatch(c,iid,state):
+    # Select after inference, in the same write transaction as the versioned answer.
+    if not state.pop('queueBlocked',False) and not state.get('early'):
+        item=c.execute('SELECT id,question FROM question_queue WHERE interview=? ORDER BY id LIMIT 1',
+                       (iid,)).fetchone()
+        if item:
+            state['resume']={k:state.get(k) for k in ('page','question','node')}
+            state.update(page=1,question=item['question'],node=dict(kind='manual',label='面试官加题',
+                         q=item['question'],queueId=item['id']))
+            c.execute('DELETE FROM question_queue WHERE id=?',(item['id'],))
+    if state['page']==2:
+        state.pop('resume',None)
+        c.execute('DELETE FROM question_queue WHERE interview=?',(iid,))
 
 
 def register(app, configuration, evaluate):
@@ -318,6 +354,32 @@ def register(app, configuration, evaluate):
                 records.append(item)
         return records
 
+    @app.get('/queue/{iid}')
+    def queue(request:Request,iid:int):
+        owner=user(request,'interviewer')['id']
+        with db() as c:
+            c.execute('BEGIN')
+            return queue_state(c,iid,owner)
+
+    @app.post('/queue/{iid}')
+    def enqueue(request:Request,iid:int,data:ExtraQuestion):
+        owner=user(request,'interviewer')['id']
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            queue_state(c,iid,owner,True)
+            c.execute('INSERT INTO question_queue(interview,question) VALUES(?,?)',(iid,data.question))
+            return queue_state(c,iid,owner)
+
+    @app.post('/queue/{iid}/withdraw/{qid}')
+    def withdraw(request:Request,iid:int,qid:int):
+        owner=user(request,'interviewer')['id']
+        with db() as c:
+            c.execute('BEGIN IMMEDIATE')
+            queue_state(c,iid,owner,True)
+            removed=c.execute('DELETE FROM question_queue WHERE interview=? AND id=?',(iid,qid))
+            require(removed.rowcount,409,'该题已发出或已撤回')
+            return queue_state(c,iid,owner)
+
     @app.get('/reports/{iid}')
     def report(request:Request,iid:int):
         u=user(request,'interviewer')
@@ -393,6 +455,9 @@ def register(app, configuration, evaluate):
                 async with asyncio.timeout(400):
                     state=await advance(state,cfg,data.answer.strip() if data.action=='answer' else '',evaluate)
             with db() as c:
+                c.execute('BEGIN IMMEDIATE')
+                if data.action!='start':
+                    dispatch(c,iid,state)
                 changed=c.execute("""UPDATE interviews SET state=?,version=version+1,updated=?,lease=0
                                   WHERE id=? AND version=? AND lease=?""",
                                   (json.dumps(state,ensure_ascii=False),int(time.time()),iid,data.version,lease))

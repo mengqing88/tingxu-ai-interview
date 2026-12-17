@@ -55,3 +55,6 @@ button,input,textarea{font:inherit;color:inherit}button{background:white;cursor:
 #status{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}nav>*:not(#status){flex-shrink:0}
 @media(max-width:780px){.entrance{grid-template-columns:1fr;margin-top:24px}.welcome,.entrance article,.ready{padding:24px}.welcome h1{font-size:24px;margin:6px 0}.welcome p,.sound{display:none}.entry{grid-template-columns:1fr auto}.dashboard h1{font-size:24px}.dashboard{margin-top:24px}.entry button{padding:7px}.feed{padding:18px}.ready h1{font-size:22px}nav{flex-wrap:wrap;height:auto;min-height:68px;padding:8px 0}#status{max-width:28%}}
 @media print{#portal[hidden]{display:none!important}}
+.questions{width:min(580px,94vw);max-height:90dvh;border:0;border-radius:18px;padding:26px;color:inherit;box-shadow:0 22px 72px #16243e30;overflow-wrap:anywhere}
+.questions::backdrop{background:#101d3e66}.questions textarea{min-height:94px}.questions .actions{margin-top:12px}.questions .box p{color:#263b60}
+.questions ol{padding-left:26px}.questions li{padding:9px 0;border-bottom:1px solid #e9edf5}.questions li::marker{color:#355cf4;font-weight:bold}.questions li button{flex-shrink:0}.questions li span{white-space:pre-wrap}.questions .none{list-style:none;color:#687791;border:0}

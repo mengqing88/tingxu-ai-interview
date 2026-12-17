@@ -96,18 +96,93 @@ def test_two_browsers(monkeypatch):
         assert not guest.locator('#dims,#json,#dual').count()
         assert guest.evaluate('document.body.scrollWidth<=innerWidth')
         guest.wait_for_timeout(1100)
-        for i in range(3):
+        guest.fill('#answer','保留草稿')
+        entry=host.locator('.entry').filter(has_text=cred['name'])
+        entry.get_by_text('实时加题').click()
+        for q in ('请补充缓存方案','请补充验证方式'):
+            host.fill('#extra',q)
+            host.click('#enqueue')
+            host.get_by_text(q,exact=True).wait_for()
+        host.locator('#pending button').last.click()
+        host.wait_for_function("document.querySelectorAll('#pending button').length===1")
+        host.click('#dismiss')
+        assert guest.input_value('#answer')=='保留草稿'
+        for i in range(4):
             guest.fill('#answer','我负责检索模块，实际对照了两种不同的检索方法。')
             guest.click('#send')
             guest.wait_for_function('!busy')
             if i==0:
                 guest.reload()
                 guest.wait_for_selector('#answer')
+                assert '请补充缓存方案' in guest.inner_text('#intro')
                 host.get_by_text(cred['name'],exact=False).first.wait_for()
         guest.wait_for_selector('.success')
         assert '提交成功' in guest.inner_text('body') and '内部建议' not in guest.inner_text('body')
         host.locator('.entry').filter(has_text=cred['name']).get_by_text('查看报告').click()
         host.wait_for_selector('#json')
+        assert '面试官加题' in host.inner_text('#left')
         assert '91.0' in host.inner_text('#intro') and '内部建议' in host.inner_text('#left')
         b.close()
 
+
+def test_queue_during_inference(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    started, release = Event(), Event()
+    async def delayed(t):
+        if t.answer and not started.is_set():
+            started.set()
+            assert release.wait(15)
+        return await fake(t)
+    monkeypatch.setattr(app,'turn',delayed)
+    staff,guest=test_support.staff_client(),client()
+    invitation=create(staff,True)
+    iid=invitation['id']
+    path,queue=f'/take/{iid}',f'/queue/{iid}'
+    guest.post('/auth',json=dict(account(),mode='register',token=invitation['token']))
+    assert staff.post(queue,json=dict(question='未开始')).status_code==409
+    guest.post(path,json=dict(action='start',version=0))
+    assert guest.get(queue).status_code==403
+    assert guest.post(queue,json=dict(question='test')).status_code==403
+    assert staff.post(queue,json=dict(question='   ')).status_code==422
+    def answer(version):
+        return guest.post(path,json=dict(action='answer',version=version,answer='我参与检索模块开发并验证了多种方式的响应时间。')).json()
+    with ThreadPoolExecutor(1) as pool:
+        future=pool.submit(answer,1)
+        assert started.wait(10)
+        try:
+            for q in ['问题甲','撤回这道题','问题乙']:
+                data=staff.post(queue,json=dict(question=q)).json()
+            a,b,_=data['items']
+            assert staff.post(queue+'/withdraw/'+str(b['id'])).status_code==200
+        finally:
+            release.set()
+        assert future.result()['question']=='问题甲'
+    assert staff.post(queue+'/withdraw/'+str(a['id'])).status_code==409
+    assert '问题乙' not in guest.get(path).text
+    assert answer(2)['question']=='问题乙'
+    assert answer(3)['question']!='问题乙'
+    assert not staff.get(queue).json()['items']
+    guest.post(path,json=dict(action='finish',version=4))
+    report=staff.get('/reports/'+str(iid)).json()
+    assert [t['q'] for t in report['turns'][1:]]==['问题甲','问题乙']
+    assert all(t['label']=='面试官加题' and t['rows'] for t in report['turns'][1:])
+    assert staff.post(queue,json=dict(question='已结束')).status_code==409
+
+def test_last_question_queue(monkeypatch):
+    monkeypatch.setattr(app,'turn',fake)
+    staff,guest=test_support.staff_client(),client()
+    invitation=create(staff)
+    iid=invitation['id']
+    path,queue=f'/take/{iid}',f'/queue/{iid}'
+    guest.post('/auth',json=dict(account(),mode='register',token=invitation['token']))
+    guest.post(path,json=dict(action='start',version=0))
+    def answer(version):
+        return guest.post(path,json=dict(action='answer',version=version,answer='检索模块')).json()
+    answer(1)
+    answer(2)
+    staff.post(queue,json=dict(question='最后补充'))
+    assert answer(3)['question']=='最后补充'
+    assert answer(4)=={'page':2}
+    report=staff.get('/reports/'+str(iid)).json()
+    assert len(report['turns'])==4 and report['turns'][-1]['kind']=='manual'
