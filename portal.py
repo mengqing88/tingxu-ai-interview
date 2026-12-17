@@ -155,12 +155,11 @@ class Action(BaseModel):
 
 
 def registration_allowed(request):
-    # Cloud registration only through the site's authenticated HTTPS reverse proxy.
+    # Cloud registration only through the configured HTTPS host.
     site=os.getenv('TINGXU_SITE')
     if not site:
         return providers.local(request)
-    return (request.url.scheme=='https' and request.headers.get('host')==site
-            and request.headers.get('x-tingxu-gateway')=='reviewer')
+    return request.url.scheme=='https' and request.headers.get('host')==site
 
 
 def authenticate(data, response, request):

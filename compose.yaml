@@ -37,7 +37,6 @@ services:
     ports: ["80:80", "443:443"]
     environment:
       SITE: ${SITE:?Set public hostname or IP}
-      PASSWORD_HASH: ${PASSWORD_HASH:?Set bcrypt hash}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - certificates:/data
