@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id),esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const fresh=()=>({page:0,role:'AI 应用开发实习生',material:'',dims:[['技术理解',35],['问题分析',30],['结果验证',20],['表达清晰度',15]],turns:[],draft:'',calls:0,tokens:[0,0],unknown:0,seconds:0,voice:0,stage:0,follow:false})
-let s=JSON.parse(localStorage.getItem('tingxu')||'null')||fresh(),config={},busy=false,mic=null
-function save(){localStorage.setItem('tingxu',JSON.stringify(s))}
+let s=fresh(),config={},busy=false,mic=null,account=null,reportId=null
+function save(){if(account?.role==='interviewer'&&!reportId)sessionStorage.setItem('desk.'+account.name,JSON.stringify(s))}
 function note(t=''){$('notice').textContent=t}
 function on(id,fn){$(id).onclick=fn}
 function icon(path){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+path+'"/></svg>'}
@@ -27,6 +27,7 @@ function render(){
  ;[prepare,interview,report][s.page]()
  modelButton();releaseReplay();adaptiveUI();mediaPanel();reviewUI()
  promptPanel()
+ if(!s.page)invitePanel()
  wave()
 }
 function prepare(){
@@ -70,6 +71,7 @@ function bindDimensions(){
  s.dims.push([d,10]);dims()})
 }
 async function submit(auto=false,deep=false){
+ if(account?.role==='candidate')return candidateAction('answer',auto)
  if(busy||mic||(duplex&&auto!==true))return
  const first=s.page===0,answer=s.draft.trim()
  if(!first&&!answer)return note('未收到有效回答，请录音或输入文字。')
@@ -79,29 +81,11 @@ async function submit(auto=false,deep=false){
  busy=true;save()
  $('grid').inert=true;note(first?'正在阅读材料并生成首题…':'正在核对回答证据并决定下一问…')
  window.speechSynthesis?.cancel()
- const adaptive=deep||s.adaptive===true
- let stage=first?0:adaptive?3:s.stage+1
  try{
- const body={adaptive,claim:s.node?.claim||"",role:s.role,material:s.material,dims:s.dims.map(x=>x[0]),weights:s.dims.map(x=>x[1]),question:s.question||'',answer,stage,follow:s.follow,history:s.turns.map(t=>t.q+' '+t.a).join('\n').slice(-1800)}
- if(adaptive&&s.node?.lesson)body.history=(body.history+' 教学材料：'+s.node.lesson).slice(-1800)
- body.requirements=s.instructions?.text||''
- let j=await requestTurn(body)
- if(adaptive){
- if(!first)await review(j,body)
- advance(j,first,answer)
- if(!first)await archive(s.turns.at(-1))
- if(s.page===1&&blocked())return budgetEnd(blocked())
- if(s.page===1&&body.requirements)await tailorQuestion(body)
- }
- else{
- if(first)s.review=j.source?{source:j.source,focus:j.focus}:null
- if(!first)s.turns.push({settings:structuredClone(s.dims),q:s.question,a:answer,rows:j.rows,tip:j.tip,ok:j.ok})
- s.question=j.question;s.stage=j.follow?s.stage:stage;s.follow=j.follow;s.draft='';s.page=j.question?1:2
- s.degraded=!!j.question&&(!j.ok||j.preset)
- }
+ const j=await runRound(first,answer,deep)
  render();window.scrollTo(0,0)
  if(s.node?.fallback)note(s.node.fallback)
- else if(!j.ok)note('模型超时或输出异常，已改用预设流程，本次未生成的评分留空。')
+ else if(j&&!j.ok)note('模型超时或输出异常，已改用预设流程，本次未生成的评分留空。')
  }catch{save();note('请求中断，已保留输入。请重试或提前结束。')}
  finally{busy=false;$('grid').inert=false}
 }
@@ -118,6 +102,7 @@ function interview(){
  $('left').innerHTML=`<h2>${doc}你的回答</h2><p>录音最长 3 分钟，停止后可校对。少于 18 字的回答只作记录，不评分。</p><textarea id="answer" rows="8" maxlength="3000" placeholder="点击开始录音，或在这里输入回答…">${esc(s.draft)}</textarea><div class="actions"><button id="record">开始录音</button><button id="send" class="primary">${s.stage===2?'提交并生成报告':'提交回答 →'}</button></div>`
  $('answer').oninput=e=>{s.draft=e.target.value;save()}
  on('record',record);on('send',submit)
+ if(account?.role==='candidate')return candidateTools()
  $('right').innerHTML='<h2>'+sliders+'面试进度</h2><p>'+esc(s.role)+'</p>'+['项目经历','技术选择','效果验证'].map((x,i)=>'<div class="box">'+(i<s.stage?'✓ 已完成':i===s.stage?'● 进行中':'○ 待开始')+'　'+x+'</div>').join('')+'<p>本机浏览器自动保存进度，刷新可继续。</p><button id="end">提前结束并查看报告</button>'
  $('right').insertAdjacentHTML('beforeend','<hr><details><summary>调整评分维度和权重</summary><p>新维度从本轮开始采集证据。总分采用结束时的设置，历史记录保留。</p><button id="add" class="text">＋ 添加维度</button><div id="dims"></div>权重合计 <b id="total"></b></details>')
  bindDimensions()
@@ -201,8 +186,5 @@ function report(){
  $('right').innerHTML='<h2>'+sliders+'维度得分</h2>'+list+'<p>各维度取已核验原文的轮次均分，再按有效权重加权。缺证维度不计入，时长为零不出总分。引用匹配不代表事实已核实。</p><hr><b>用量与费用</b><p>'+esc(config.model)+' · 模型请求 '+s.calls+' 次<br>本地转写 '+s.voice+' 次 · 输入 / 输出 Token '+s.tokens.join(' / ')+'<br>'+(external?!unpriced?'估算 ¥'+cost.toFixed(5):'金额以平台账单为准':'本地运行 · 文本模型 API 费 ¥0，不含算力')+' · 用量未知 '+s.unknown+' 次</p><div class="actions"><button id="json">导出 JSON</button><button class="primary" id="print">打印 / 存为 PDF</button></div>'
  on('print',()=>window.print());on('json',()=>{let a=document.createElement('a');a.download='面试分析报告.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({...s,material:undefined,draft:undefined,score,summary,metrics,coverage,estimatedCny:unpriced?null:cost,config},null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)})
 }
-on('clear',async()=>{if(!busy&&confirm('清除本浏览器中的本场面试及报告？')){camera?.stop();duplex?.stop();releaseReplay();if(s.turns.some(t=>t.audio))try{await clips('clear')}catch{return note('录音删除失败，请检查浏览器存储权限。')}localStorage.removeItem('tingxu');location.reload()}})
+on('clear',async()=>{if(!busy&&confirm('清除本浏览器中的本场面试及报告？')){camera?.stop();duplex?.stop();releaseReplay();if(s.turns.some(t=>t.audio))try{await clips('clear')}catch{return note('录音删除失败，请检查浏览器存储权限。')}sessionStorage.removeItem('desk.'+account.name);location.reload()}})
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mic)mic.stop()})
-fetch('/config').then(r=>r.json()).then(c=>{config=c;$('status').textContent=(c.remote?'云端 ':'本地 ')+c.model;render()}).catch(()=>note('服务连接失败，请刷新重试。'))
-
-

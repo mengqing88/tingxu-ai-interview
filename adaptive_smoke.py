@@ -15,7 +15,13 @@ with sync_playwright() as pl:
     b=pl.chromium.launch()
     p=b.new_page()
     p.on('pageerror',lambda e:print(e))
-    p.goto('http://127.0.0.1:18878')
+    from getpass import getpass
+    base='http://127.0.0.1:18878'
+    login=p.request.post(base+'/auth',data=dict(mode='login',role='interviewer',
+        name=input('本机面试官账号：'),password=getpass('密码：')))
+    if not login.ok:raise RuntimeError('请先在本机初始化并确认面试官账号')
+    p.goto(base+'/?create')
+    p.wait_for_selector('#sample')
     assert not p.evaluate('fetch("/config").then(r=>r.json()).then(c=>c.remote)')
     p.fill('#mat','虚构示例。负责校园问答系统的混合检索接口开发。')
     p.click('#adaptive')

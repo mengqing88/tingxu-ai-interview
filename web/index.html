@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>听序 · AI 面试工作台</title><link rel="stylesheet" href="/style.css">
-<header><nav><strong><b class="logo"><i></i><i></i><i></i><i></i><i></i></b>听序</strong><span class="subtitle">AI 面试工作台</span><small id="status">正在连接</small><button id="clear">清空会话</button></nav></header>
-<main><div id="steps"></div><section id="hero"><canvas></canvas><div id="intro"></div></section>
+<header><nav><strong><b class="logo"><i></i><i></i><i></i><i></i><i></i></b>听序</strong><span class="subtitle">AI 面试工作台</span><small id="status">正在连接</small><button id="home" hidden>面试列表</button><button id="clear" hidden>清空会话</button><button id="logout" hidden>退出</button></nav></header>
+<main><section id="portal"></section><div id="workspace" hidden><div id="steps"></div><section id="hero"><canvas></canvas><div id="intro"></div></section>
 <div id="notice" role="status"></div><div id="grid"><article id="left"></article><article id="right"></article></div>
 <section id="capture" hidden></section>
-<footer>听序 AI · 仅用于面试观察与人工复核，不作录用决策</footer></main>
-<script src="/media.js"></script><script src="/adaptive.js"></script><script src="/review.js"></script><script src="/replay.js"></script><script src="/models.js"></script><script src="/prompts.js"></script><script src="/app.js"></script></html>
+</div><footer>听序 AI · 仅用于面试观察与人工复核，不作录用决策</footer></main>
+<script src="/media.js"></script><script src="/adaptive.js"></script><script src="/review.js"></script><script src="/replay.js"></script><script src="/models.js"></script><script src="/prompts.js"></script><script src="/workflow.js"></script><script src="/app.js"></script><script src="/portal.js"></script></html>

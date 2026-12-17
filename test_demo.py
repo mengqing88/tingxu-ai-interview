@@ -1,11 +1,13 @@
+import test_support
 import io
 import pymupdf
 from fastapi.testclient import TestClient
 from docx import Document
 import app
-client=TestClient(app.app)
+
 
 def test_files():
+    client=test_support.staff_client()
     b=io.BytesIO()
     doc=Document()
     doc.add_paragraph('项目经历')
@@ -26,6 +28,7 @@ def test_quotes():
     assert not app.checked([r],t)
 
 def test_outage(monkeypatch):
+    client=test_support.staff_client()
     async def fail(*args,**kwargs):
         raise TimeoutError
     monkeypatch.setattr(app.httpx.AsyncClient,'post',fail)
@@ -37,7 +40,7 @@ def test_mobile():
     with sync_playwright() as pl:
         browser=pl.chromium.launch()
         page=browser.new_page(viewport={'width':375,'height':812})
-        page.goto('http://127.0.0.1:18878')
+        test_support.preview(page)
         page.click('#sample')
         page.locator('.dim button').first.click()
         assert page.locator('.dim').count()==3
@@ -60,6 +63,7 @@ def test_mobile():
 
 
 def test_short_followup(monkeypatch):
+    client=test_support.staff_client()
     async def fail(*args,**kwargs):
         raise TimeoutError
     monkeypatch.setattr(app.httpx.AsyncClient,'post',fail)
@@ -75,7 +79,7 @@ def test_audio_and_weights():
     with sync_playwright() as pl:
         browser=pl.chromium.launch(args=['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--use-file-for-fake-audio-capture='+str(Path('test.wav').resolve())+'%noloop'])
         p=browser.new_page()
-        p.goto('http://127.0.0.1:18878')
+        test_support.preview(p)
         p.click('#sample')
         sent=[]
         def respond(route):
@@ -92,7 +96,7 @@ def test_audio_and_weights():
         p.locator('#answer:not([readonly])').wait_for()
         print(p.input_value('#answer'))
         assert '项目' in p.input_value('#answer')
-        p.click('summary')
+        p.locator('#right summary').first.click()
         p.locator('input[type=range]').first.press('End')
         p.fill('#answer','我负责项目测试，构建了两百条样本验证检索质量。')
         p.click('#send')
@@ -107,6 +111,7 @@ def test_audio_and_weights():
         browser.close()
 
 def test_duplicate_question(monkeypatch):
+    client=test_support.staff_client()
     import json
     question='如何验证检索效果？'
     async def reply(*args,**kwargs):

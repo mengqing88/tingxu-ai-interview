@@ -1,7 +1,7 @@
+import test_support
 import json
 from playwright.sync_api import sync_playwright
 
-URL='http://127.0.0.1:18878'
 ANSWER='我用 Redis 缓存热点结果，进行了两百次压测，对比延迟与命中率。'
 def setup(pl):
     b=pl.chromium.launch()
@@ -12,7 +12,7 @@ def setup(pl):
         r.fulfill(json=dict(ok=True,claims=['负责校园问答助手的检索模块'],support='我用 Redis 缓存热点结果',usage=[100,40],
             rows=[dict(dim='技术理解',quote='缓存热点结果',score=78,reason='给出具体方法')],tip='补充压测环境'))
     p.route('**/turn',reply)
-    p.goto(URL)
+    test_support.preview(p)
     p.click('#sample')
     return b,p
 
@@ -108,7 +108,7 @@ def test_model_routing_and_claim_check(monkeypatch):
     monkeypatch.setattr(app,'remote',False)
     monkeypatch.setattr(app,'review_model','independent-test')
     monkeypatch.setattr(app.httpx.AsyncClient,'post',respond)
-    c=TestClient(app.app)
+    c=test_support.staff_client()
     for judge in ['primary','secondary','resolve']:
         result=c.post('/turn',json=dict(adaptive=True,stage=3,role='开发',material='负责开发',claim='负责开发',answer=ANSWER,dims=['技术理解'],judge=judge))
         assert result.json()['ok'] and not result.json()['support']

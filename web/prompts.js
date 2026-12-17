@@ -1,4 +1,4 @@
-const libraryKey='tingxu.templates.v1'
+const libraryKey=()=> 'tingxu.templates.v2.'+account.name
 const builtins=[
  {id:'tech',name:'技术深挖',text:'围绕简历中实际使用的技术追问实现细节。先问设计取舍，再问失败边界、性能瓶颈和验证方法。避免背诵定义。评分时关注能否解释原理并给出可复现的证据，建议中指出最值得补做的实验。'},
  {id:'verify',name:'项目真实性验证',text:'重点核实个人贡献和量化结果。要求区分团队工作与本人工作，追问指标基线、统计口径、样本来源和复现实验。遇到不一致先澄清，证据不足标为待核实，不推断诚信。'},
@@ -6,7 +6,7 @@ const builtins=[
  {id:'agent',name:'AI Agent 开发实习生',text:'结合候选人的项目，重点考察 RAG 检索、Agent 工具调用和异常恢复。优先询问线上故障与评测设计。回答笼统时追问一个可复现的例子。不要出算法题。给出一条能立即实践的改进建议。'}
 ]
 function templates(){
- try{return JSON.parse(localStorage.getItem(libraryKey)||'[]')}catch{return []}
+ try{return JSON.parse(localStorage.getItem(libraryKey())||'[]')}catch{return []}
 }
 function freezeRequirements(){
  const text=$('requirements').value.trim()
@@ -60,7 +60,7 @@ function promptPanel(){
  menu.value=id;area.value=find(id)?.text||'';$('nameBox').hidden=true;msg.textContent='';change()
  }
  function write(next){
- try{localStorage.setItem(libraryKey,JSON.stringify(next));custom=next;return true}
+ try{localStorage.setItem(libraryKey(),JSON.stringify(next));custom=next;return true}
  catch{msg.textContent='浏览器存储空间不足，模板未保存。';return false}
  }
  list(s.promptDraft?.id);area.value=s.promptDraft?.text||'';change()

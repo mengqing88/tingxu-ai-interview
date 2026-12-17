@@ -1,3 +1,4 @@
+import test_support
 import json
 import httpx
 import pytest
@@ -25,7 +26,7 @@ def test_routes(monkeypatch,failure,switched):
             return httpx.Response(failure,request=req,json={})
         return httpx.Response(200,request=req,json={'choices':[{'message':{'content':json.dumps(dict(rows=[],support='',tip=''))}}],'usage':{'prompt_tokens':20,'completion_tokens':5}})
     monkeypatch.setattr(httpx.AsyncClient,"post",fake)
-    c=TestClient(app.app)
+    c=test_support.staff_client()
     body=dict(adaptive=True,stage=3,role="开发",material="测试",dims=["技术"],answer="测试回答")
     for judge in ['primary','resolve','secondary']:
         d=c.post('/turn',json=dict(body,judge=judge)).json()
@@ -49,7 +50,7 @@ def test_select_models(monkeypatch):
         if self.key=='dummy2':raise TimeoutError()
         return '{"rows":[]}',[3,4]
     monkeypatch.setattr(providers.Provider,'call',fake)
-    client=TestClient(app.app)
+    client=test_support.staff_client()
     body=dict(adaptive=True,answer='提交回答',role='研发',material='材料',dims=['技术'],main_slot='review',review_slot='local-4b')
     for judge in ['primary','secondary','resolve']:
         result=client.post('/turn',json=dict(body,judge=judge)).json()

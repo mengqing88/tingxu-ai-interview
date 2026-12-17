@@ -3,7 +3,7 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY web web
-COPY app.py omni.py providers.py .
+COPY app.py omni.py providers.py portal.py .
 RUN mkdir -m 700 /app/.model-data && chown 10001 /app/.model-data
 COPY vosk-model-small-cn-0.22 vosk-model-small-cn-0.22
 USER 10001

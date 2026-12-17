@@ -132,7 +132,7 @@ function timeline(){
  if(t.audio)loadReplay(card,t.audio)
  if(t.audioError)card.insertAdjacentHTML('beforeend','<p>录音未能保存。</p>')
  card.insertAdjacentHTML('beforeend','<button class="text adjust">人工复核</button>'+(t.edits||[]).map(e=>'<p>人工修正 · '+esc(e.dim)+' '+e.before+' → '+e.after+' · '+esc(e.reason)+'</p>').join(''))
- card.querySelector('.adjust').onclick=()=>{
+ card.querySelector('.adjust').onclick=async()=>{
  const dim=prompt('输入需要复核的维度：'+s.dims.map(x=>x[0]).join('、'))
  if(!s.dims.some(x=>x[0]===dim))return
  const old=t.rows.find(r=>r.dim===dim)
@@ -142,6 +142,11 @@ function timeline(){
  if(!score?.trim()||!Number.isInteger(+score)||+score<0||+score>100)return
  const reason=prompt('请填写修正依据')?.trim()
  if(!reason)return
+ if(reportId){
+ try{await api('/reports/'+reportId+'/correct',{index:i,dim,quote,score:+score,reason});location.reload()}
+ catch(e){note(e.message)}
+ return
+ }
  ;(t.edits??=[]).push({dim,before:old?.score??'未评分',after:+score,reason,original:old})
  t.rows=t.rows.filter(r=>r.dim!==dim).concat({dim,quote,score:+score,reason:'人工复核 · '+reason})
  s.graph=evidence();render()

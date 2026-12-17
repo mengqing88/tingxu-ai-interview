@@ -1,3 +1,4 @@
+import test_support
 import asyncio, json
 from playwright.sync_api import sync_playwright
 from fastapi.testclient import TestClient
@@ -5,7 +6,7 @@ import app, omni
 
 def test_disabled(monkeypatch):
     monkeypatch.setattr(omni,"KEY","")
-    c=TestClient(app.app)
+    c=test_support.staff_client()
     assert not c.get('/config').json()['omni']
     from starlette.websockets import WebSocketDisconnect
     import pytest
@@ -42,7 +43,7 @@ def setup(pl):
     page.on('pageerror',lambda e:print(e))
     page.on('console',lambda m:print(m.text[:220]) if m.type=='error' else None)
     page.route('**/turn',lambda r:r.fulfill(json=dict(ok=True,question='请介绍你的项目' if not r.request.post_data_json['answer'] else '',rows=[],follow=False)))
-    page.goto('http://127.0.0.1:18878')
+    test_support.preview(page)
     page.click('#sample')
     page.click('#start')
     page.wait_for_selector('#answer')

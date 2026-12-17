@@ -1,5 +1,6 @@
+import mimetypes
 import os, io, json, asyncio, re
-import omni, providers
+import omni, providers, portal
 from fastapi import Request
 from pathlib import Path
 from functools import lru_cache
@@ -11,8 +12,14 @@ from pydantic import BaseModel, Field, StringConstraints
 from typing import Annotated
 from typing import Literal
 
-app = FastAPI(docs_url=None, redoc_url=None)
-app.websocket("/omni")(omni.realtime)
+mimetypes.add_type('application/javascript','.mjs')
+app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+@app.websocket("/omni")
+async def duplex(ws:WebSocket):
+    if not portal.media_allowed(ws):
+        return await ws.close()
+    await omni.realtime(ws)
+
 remote = bool(os.getenv("CHAT_URL"))
 model=os.getenv("CHAT_MODEL") or ("" if remote else "qwen3:4b")
 review_model=os.getenv("REVIEW_MODEL") or ("" if remote or os.getenv("REVIEW_URL") else "qwen3:14b")
@@ -88,7 +95,7 @@ def speech():
 
 @app.websocket("/voice")
 async def voice(ws:WebSocket):
-    if ws.headers.get("origin","").split("://")[-1]!=ws.headers.get("host"):
+    if not portal.media_allowed(ws) or ws.headers.get("origin","").split("://")[-1]!=ws.headers.get("host"):
         return await ws.close()
     await ws.accept()
     try:
@@ -254,5 +261,9 @@ async def turn(t:Turn):
         out["preset"]=True
     return out
 
+async def evaluate(payload):
+    return await turn(Turn.model_validate(payload))
+
+portal.register(app,config,evaluate)
 app.mount("/",StaticFiles(directory="web",html=True))
 
