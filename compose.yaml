@@ -1,0 +1,34 @@
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      CHAT_PROTOCOL: ${CHAT_PROTOCOL:-}
+      CHAT_JSON_MODE: ${CHAT_JSON_MODE:-}
+      REVIEW_URL: ${REVIEW_URL:-}
+      REVIEW_PROTOCOL: ${REVIEW_PROTOCOL:-}
+      REVIEW_KEY: ${REVIEW_KEY:-}
+      REVIEW_JSON_MODE: ${REVIEW_JSON_MODE:-}
+      REVIEW_INPUT_PRICE: ${REVIEW_INPUT_PRICE:-}
+      REVIEW_OUTPUT_PRICE: ${REVIEW_OUTPUT_PRICE:-}
+      OMNI_API_KEY: ${OMNI_API_KEY:-}
+      OMNI_WORKSPACE_ID: ${OMNI_WORKSPACE_ID:-}
+      OMNI_MODEL: ${OMNI_MODEL:-}
+      REVIEW_MODEL: ${REVIEW_MODEL:-}
+      CHAT_URL: ${CHAT_URL:?Provide chat completions URL}
+      CHAT_MODEL: ${CHAT_MODEL:?Provide model}
+      CHAT_KEY: ${CHAT_KEY:?Provide API key}
+      INPUT_PRICE: ${INPUT_PRICE:-0}
+      OUTPUT_PRICE: ${OUTPUT_PRICE:-0}
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE: ${SITE:?Set public hostname or IP}
+      PASSWORD_HASH: ${PASSWORD_HASH:?Set bcrypt hash}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+volumes:
+  certificates:

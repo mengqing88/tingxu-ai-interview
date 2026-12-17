@@ -1,0 +1,9 @@
+{$SITE} {
+    basic_auth {
+        reviewer {$PASSWORD_HASH}
+    }
+    request_body {
+        max_size 6MB
+    }
+    reverse_proxy api:8787
+}

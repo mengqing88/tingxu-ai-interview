@@ -1,0 +1,7 @@
+*
+!app.py
+!requirements.txt
+!web/
+!vosk-model-small-cn-0.22/
+!omni.py
+!providers.py

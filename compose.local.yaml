@@ -1,0 +1,36 @@
+services:
+  interview:
+    build: .
+    ports:
+      - "127.0.0.1:18878:8787"
+    environment:
+      CHAT_KEY1: ${CHAT_KEY1:-}
+      CHAT_KEY2: ${CHAT_KEY2:-}
+      CHAT_KEY3: ${CHAT_KEY3:-}
+      REVIEW_BACKUP_URL: ${REVIEW_BACKUP_URL:-}
+      MODEL_HTTPS_PROXY: ${DOCKER_MODEL_PROXY:-}
+      BILLING_MODE: ${BILLING_MODE:-}
+      CHAT_PROTOCOL: ${CHAT_PROTOCOL:-}
+      CHAT_JSON_MODE: ${CHAT_JSON_MODE:-}
+      REVIEW_URL: ${REVIEW_URL:-}
+      REVIEW_PROTOCOL: ${REVIEW_PROTOCOL:-}
+      REVIEW_KEY: ${REVIEW_KEY:-}
+      REVIEW_JSON_MODE: ${REVIEW_JSON_MODE:-}
+      REVIEW_INPUT_PRICE: ${REVIEW_INPUT_PRICE:-}
+      REVIEW_OUTPUT_PRICE: ${REVIEW_OUTPUT_PRICE:-}
+      MODEL_ADMIN: ${MODEL_ADMIN:-}
+      CHAT_MODEL: ${CHAT_MODEL:-}
+      CHAT_URL: ${CHAT_URL:-}
+      CHAT_KEY: ${CHAT_KEY:-}
+      INPUT_PRICE: ${INPUT_PRICE:-}
+      OUTPUT_PRICE: ${OUTPUT_PRICE:-}
+      OMNI_API_KEY: ${OMNI_API_KEY:-}
+      OMNI_WORKSPACE_ID: ${OMNI_WORKSPACE_ID:-}
+      OMNI_MODEL: ${OMNI_MODEL:-}
+      REVIEW_MODEL: ${REVIEW_MODEL:-}
+      OLLAMA_GENERATE_URL: http://host.docker.internal:11434/api/generate
+      LOCAL_QWEN: "1"
+    volumes:
+      - model_settings:/app/.model-data
+volumes:
+  model_settings:
