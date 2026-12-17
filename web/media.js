@@ -34,7 +34,7 @@ function mediaPanel(){
  if(box.childElementCount){camera?.reset();return}
  s.params??={...Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v[2]])),multi:true}
  box.innerHTML=`<div class="line"><h2>摄像头观察</h2><button id="cam">开启摄像头</button></div>
- <p>可选 · 仅在本机分析，不上传或保存画面，不参与能力评分。切换到后台自动关闭。</p>
+ <p>可选 · 仅在浏览器分析，提交观察统计，不上传或保存画面，不参与能力评分。切换到后台自动关闭。</p>
  <details id="camHelp"><summary>Windows 摄像头打不开？试用 Edge 兼容模式</summary>
  <p>保持本地服务运行，双击项目根目录的 <code>camera-edge.cmd</code>。在新窗口开始面试，点击「开启摄像头」并允许访问。兼容窗口使用独立的浏览器配置，当前面试草稿不会自动带过去。</p></details>
  <div id="camGrid"><div class="preview"><video id="video" autoplay muted playsinline hidden></video><span id="camState" role="status">摄像头已关闭</span></div>

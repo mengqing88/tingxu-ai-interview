@@ -5,5 +5,8 @@
     request_body {
         max_size 6MB
     }
-    reverse_proxy api:8787
+    reverse_proxy api:8787 {
+        header_up -Authorization
+        header_up X-Tingxu-Gateway {http.auth.user.id}
+    }
 }

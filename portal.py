@@ -1,6 +1,7 @@
 """Local, invitation-bound interviews. Only server-owned state reaches the evaluator."""
 import asyncio
 import hashlib
+import os
 import json
 import secrets
 import sqlite3
@@ -153,6 +154,15 @@ class Action(BaseModel):
     omniTokens: int = Field(0,ge=0,le=10000000)
 
 
+def setup_allowed(request):
+    # Cloud setup only through the site's authenticated HTTPS reverse proxy.
+    site=os.getenv('TINGXU_SITE')
+    if not site:
+        return providers.local(request)
+    return (request.url.scheme=='https' and request.headers.get('host')==site
+            and request.headers.get('x-tingxu-gateway')=='reviewer')
+
+
 def authenticate(data, response, request):
     name = data.name
     now = int(time.time())
@@ -168,7 +178,7 @@ def authenticate(data, response, request):
             raise HTTPException(401,'账号、密码或登录身份不正确')
         c.execute('BEGIN IMMEDIATE')
         if data.mode=='initialize':
-            require(providers.local(request) and data.role=='interviewer')
+            require(setup_allowed(request) and data.role=='interviewer')
             require(not c.execute("SELECT 1 FROM users WHERE role='interviewer'").fetchone(),409,'面试官已初始化')
         if data.mode=='register':
             require(data.role=='candidate' and data.token,403,'请使用邀请链接注册')
@@ -293,7 +303,7 @@ def register(app, configuration, evaluate):
     def account(request:Request):
         u=identity(request)
         with db() as c:
-            setup=providers.local(request) and not c.execute("SELECT 1 FROM users WHERE role='interviewer'").fetchone()
+            setup=setup_allowed(request) and not c.execute("SELECT 1 FROM users WHERE role='interviewer'").fetchone()
         return dict(account=dict(u) if u else None,setup=setup)
 
     @app.post('/auth')

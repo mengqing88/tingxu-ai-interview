@@ -2,7 +2,18 @@ services:
   api:
     build: .
     restart: unless-stopped
+    volumes:
+      - interviews:/app/.model-data
     environment:
+      FORWARDED_ALLOW_IPS: "*"
+      TINGXU_SITE: ${SITE:?Provide public hostname}
+      MODEL_ADMIN: "0"
+      LOCAL_QWEN: "0"
+      BILLING_MODE: ${BILLING_MODE:-usage}
+      CHAT_KEY1: ${CHAT_KEY1:-}
+      CHAT_KEY2: ${CHAT_KEY2:-}
+      CHAT_KEY3: ${CHAT_KEY3:-}
+      REVIEW_BACKUP_URL: ${REVIEW_BACKUP_URL:-}
       CHAT_PROTOCOL: ${CHAT_PROTOCOL:-}
       CHAT_JSON_MODE: ${CHAT_JSON_MODE:-}
       REVIEW_URL: ${REVIEW_URL:-}
@@ -17,7 +28,7 @@ services:
       REVIEW_MODEL: ${REVIEW_MODEL:-}
       CHAT_URL: ${CHAT_URL:?Provide chat completions URL}
       CHAT_MODEL: ${CHAT_MODEL:?Provide model}
-      CHAT_KEY: ${CHAT_KEY:?Provide API key}
+      CHAT_KEY: ${CHAT_KEY:-}
       INPUT_PRICE: ${INPUT_PRICE:-0}
       OUTPUT_PRICE: ${OUTPUT_PRICE:-0}
   proxy:
@@ -31,4 +42,5 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - certificates:/data
 volumes:
+  interviews:
   certificates:

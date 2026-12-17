@@ -18,7 +18,7 @@ function portalPage(html){
  $('portal').innerHTML=html
  $('clear').hidden=$('home').hidden=true
  $('logout').hidden=!account
- $('status').textContent=account?account.name:'本机服务'
+ $('status').textContent=account?account.name:(['localhost','127.0.0.1'].includes(location.hostname)?'本机服务':'在线服务')
 }
 function showWorkspace(){
  clearInterval(poll)
