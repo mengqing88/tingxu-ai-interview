@@ -71,7 +71,7 @@ def user(req, role=None):
 
 
 class Login(BaseModel):
-    mode: Literal['initialize', 'register', 'login']
+    mode: Literal['register', 'login']
     name: str = Field(pattern=r'^[\p{L}\p{N}_.-]{2,32}$')
     password: str = Field(min_length=8, max_length=128)
     token: str = Field('', max_length=80)
@@ -154,8 +154,8 @@ class Action(BaseModel):
     omniTokens: int = Field(0,ge=0,le=10000000)
 
 
-def setup_allowed(request):
-    # Cloud setup only through the site's authenticated HTTPS reverse proxy.
+def registration_allowed(request):
+    # Cloud registration only through the site's authenticated HTTPS reverse proxy.
     site=os.getenv('TINGXU_SITE')
     if not site:
         return providers.local(request)
@@ -177,11 +177,11 @@ def authenticate(data, response, request):
             c.execute('INSERT INTO failures VALUES(?,?)',(name.lower(),now))
             raise HTTPException(401,'账号、密码或登录身份不正确')
         c.execute('BEGIN IMMEDIATE')
-        if data.mode=='initialize':
-            require(setup_allowed(request) and data.role=='interviewer')
-            require(not c.execute("SELECT 1 FROM users WHERE role='interviewer'").fetchone(),409,'面试官已初始化')
         if data.mode=='register':
-            require(data.role=='candidate' and data.token,403,'请使用邀请链接注册')
+            if data.role=='candidate':
+                require(data.token,403,'请使用邀请链接注册')
+            else:
+                require(registration_allowed(request) and not data.token,403,'请从面试官入口注册')
         if data.token:
             require(data.role=='candidate')
             invite=c.execute('SELECT id,candidate FROM interviews WHERE token=?',(data.token,)).fetchone()
@@ -302,9 +302,7 @@ def register(app, configuration, evaluate):
     @app.get('/account')
     def account(request:Request):
         u=identity(request)
-        with db() as c:
-            setup=setup_allowed(request) and not c.execute("SELECT 1 FROM users WHERE role='interviewer'").fetchone()
-        return dict(account=dict(u) if u else None,setup=setup)
+        return dict(account=dict(u) if u else None)
 
     @app.post('/auth')
     def auth(data:Login,response:Response,request:Request):

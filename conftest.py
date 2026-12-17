@@ -11,7 +11,7 @@ def sandbox(tmp_path_factory):
     original=portal.DB
     portal.DB=tmp_path_factory.mktemp('accounts')/'demo.sqlite3'
     client=TestClient(app.app,base_url='http://localhost')
-    assert client.post('/auth',json=dict(test_support.STAFF,mode='initialize')).status_code==200
+    assert client.post('/auth',json=dict(test_support.STAFF,mode='register')).status_code==200
     server,thread=test_support.start()
     try:
         yield

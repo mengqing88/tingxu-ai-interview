@@ -31,7 +31,7 @@ def test_access_and_interview(monkeypatch):
     guest,other=client(),client()
     cred=account()
     assert guest.get(report).status_code==401
-    assert guest.post('/auth',json=dict(cred,mode='initialize',role='interviewer')).status_code==409
+    assert guest.post('/auth',json=dict(cred,mode='initialize',role='interviewer')).status_code==422
     assert guest.post('/auth',json=dict(cred,mode='register',role='interviewer',token=invitation['token'])).status_code==403
     assert guest.post('/auth',json=dict(cred,mode='register',token=invitation['token'])).status_code==200
     assert other.post('/auth',json=dict(account(),mode='register',token=invitation['token'])).status_code==403
@@ -65,6 +65,15 @@ def test_access_and_interview(monkeypatch):
     assert guest.post(report+'/correct',json=change).status_code==403
     assert staff.post(report+'/correct',json=change).status_code==200
     assert staff.get(report).json()['turns'][0]['edits'][0]['before']==78
+    another=client()
+    other_staff=dict(account(),mode='register',role='interviewer')
+    assert another.post('/auth',json=other_staff).status_code==200
+    assert another.get('/interviews').json()==[]
+    assert another.get(report).status_code==404
+    assert another.post(report+'/correct',json=change).status_code==404
+    assert another.get(f'/queue/{iid}').status_code==404
+    assert another.post(f'/queue/{iid}',json=dict(question='他人加题')).status_code==404
+    assert create(another)['id']!=iid
 
 def test_two_browsers(monkeypatch):
     monkeypatch.setattr(app,'turn',fake)
@@ -76,8 +85,11 @@ def test_two_browsers(monkeypatch):
             p.set_default_timeout(7500)
             p.on('pageerror',lambda err:print(err))
         host.goto(test_support.URL)
-        host.fill('#username',test_support.STAFF['name'])
-        host.fill('#password',test_support.STAFF['password'])
+        host.click('#switch')
+        registration=account()
+        host.fill('#username',registration['name'])
+        host.fill('#password',registration['password'])
+        host.fill('#repeat',registration['password'])
         host.click('#enter')
         host.click('#create')
         host.click('#sample')

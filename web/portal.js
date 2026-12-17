@@ -27,27 +27,27 @@ function showWorkspace(){
  $('home').hidden=false
  $('clear').hidden=account.role!=='interviewer'||!!reportId
 }
-function login(setup,mode,role){
- const token=invitation(),init=mode==='initialize',reg=mode==='register'
- const title=init?'初始化面试官账号':reg?'注册面试者账号':role==='candidate'?'面试者登录':'面试官登录'
+function login(mode,role){
+ const token=invitation(),reg=mode==='register'
+ const title=reg?(token?'注册面试者账号':'注册面试官账号'):role==='candidate'?'面试者登录':'面试官登录'
  portalPage(`<div class="entrance"><div class="welcome"><small>TINGXU　/　AI INTERVIEW</small>
  <h1>${role==='candidate'?'欢迎参加面试':'听序面试工作台'}</h1>
  <p>${role==='candidate'?'登录后查看你的专属面试。支持文字作答、语音转写和中断后继续。':'从资料准备到面试复核，在一处管理邀请、答题进度和分析报告。'}</p>
  <div class="sound">${Array.from({length:56},(_,i)=>'<i style="height:'+Math.round(9+Math.sin(i*.21)**2*(40+Math.sin(i*3.9)*28)+i*.4)+'%"></i>').join('')}</div>
  </div><article><form id="loginForm">
- ${!token&&!init?'<div class="tabs"><button type="button" id="staff" class="'+(role==='interviewer'?'selected':'')+'">面试官</button><button type="button" id="guest" class="'+(role==='candidate'?'selected':'')+'">面试者</button></div>':''}
- <h2>${title}</h2><p>${init?'仅首次设置。请自行创建账号并妥善保存密码。':token?'首次进入将把本场面试绑定到你的账号，请确认身份。':role==='candidate'?'新用户请从面试官提供的邀请链接注册。':'登录后可创建面试和查看报告。'}</p>
+ ${!token?'<div class="tabs"><button type="button" id="staff" class="'+(role==='interviewer'?'selected':'')+'">面试官</button><button type="button" id="guest" class="'+(role==='candidate'?'selected':'')+'">面试者</button></div>':''}
+ <h2>${title}</h2><p>${reg&&!token?'新账号只能管理自己创建的面试。':token?'首次进入将把本场面试绑定到你的账号，请确认身份。':role==='candidate'?'新用户请从面试官提供的邀请链接注册。':'登录后可创建面试和查看报告。'}</p>
  <label for="username">账号</label><input id="username" autocomplete="username" required minlength="2" maxlength="32" pattern="[\\p{L}\\p{N}_.\\-]{2,32}" placeholder="2–32 位中文、字母、数字或 _ . -">
- <label for="password">密码</label><input id="password" type="password" autocomplete="${reg||init?'new':'current'}-password" minlength="8" maxlength="128" required placeholder="至少 8 位">
- ${init||reg?'<label for="repeat">确认密码</label><input id="repeat" type="password" autocomplete="new-password" required>':''}
- <p id="error" role="alert"></p><button id="enter" class="primary">${init?'创建并进入':reg?'注册并绑定面试':'登录　→'}</button>
- ${token?'<button id="switch" class="text" type="button">'+(reg?'已有账号，直接登录':'首次参加，注册账号')+'</button>':''}
+ <label for="password">密码</label><input id="password" type="password" autocomplete="${reg?'new':'current'}-password" minlength="8" maxlength="128" required placeholder="至少 8 位">
+ ${reg?'<label for="repeat">确认密码</label><input id="repeat" type="password" autocomplete="new-password" required>':''}
+ <p id="error" role="alert"></p><button id="enter" class="primary">${reg?(token?'注册并绑定面试':'注册并进入'):'登录　→'}</button>
+ ${token||role==='interviewer'?'<button id="switch" class="text" type="button">'+(reg?'已有账号，直接登录':token?'首次参加，注册账号':'注册面试官账号')+'</button>':''}
  </form></article></div>`)
  if($('staff')){
- on('staff',()=>login(setup,setup?'initialize':'login','interviewer'))
- on('guest',()=>login(setup,'login','candidate'))
+ on('staff',()=>login('login','interviewer'))
+ on('guest',()=>login('login','candidate'))
  }
- if(token)on('switch',()=>login(false,reg?'login':'register','candidate'))
+ if($('switch'))on('switch',()=>login(reg?'login':'register',role))
  $('loginForm').onsubmit=async e=>{
  e.preventDefault()
  if($('repeat')&&$('repeat').value!==$('password').value)return $('error').textContent='两次密码不一致'
@@ -161,7 +161,7 @@ async function boot(){
  const info=await api('/account')
  account=info.account
  const token=invitation()
- if(!account)return login(info.setup,token?'register':info.setup?'initialize':'login',token?'candidate':'interviewer')
+ if(!account)return login(token?'register':'login',token?'candidate':'interviewer')
  const staff=account.role==='interviewer'
  $('status').textContent=account.name
  $('logout').hidden=false
